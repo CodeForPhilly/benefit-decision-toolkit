@@ -37,10 +37,23 @@ type CheckDetailScreenMode = (typeof screenModes)[number];
 const isScreenMode = (tab: unknown): tab is CheckDetailScreenMode =>
   screenModes.includes(tab as CheckDetailScreenMode);
 
+// The router reuses the route component when only :checkId changes. Build a
+// fresh editor per check so no state, such as unsaved DMN edits or a late
+// editor update, carries from one check into another.
 const CustomCheckDetail = () => {
-  const { checkId } = useParams();
+  const params = useParams();
+  return (
+    <Show when={params.checkId} keyed>
+      {(checkId) => <CheckEditor checkId={checkId} />}
+    </Show>
+  );
+};
+
+const CheckEditor = (props: { checkId: string }) => {
   const [searchParams, setSearchParams] = useSearchParams();
 
+  // The DMN editor's working copy. It outlives the editor so unsaved edits
+  // survive tab switches.
   const [currentDmnModel, setCurrentDmnModel] = createSignal<string>("");
   // The URL holds the open tab so reloads, links, and history keep it.
   const screenMode = (): CheckDetailScreenMode =>
@@ -56,7 +69,7 @@ const CustomCheckDetail = () => {
     createSignal<boolean>(false);
 
   const { eligibilityCheck, actions, actionInProgress, initialLoadStatus } =
-    customCheckDetailResource(() => checkId);
+    customCheckDetailResource(() => props.checkId);
 
   // Load the publication status when the Publish tab first opens and keep it
   // across tab switches. Publishing refetches it.
@@ -171,7 +184,9 @@ const CustomCheckDetail = () => {
                 </div>
               </div>
               <KogitoDmnEditorView
-                dmnModelToLoad={() => eligibilityCheck().dmnModel}
+                dmnModelToLoad={() =>
+                  currentDmnModel() || eligibilityCheck().dmnModel
+                }
                 onDmnModelChange={setCurrentDmnModel}
               />
             </>
