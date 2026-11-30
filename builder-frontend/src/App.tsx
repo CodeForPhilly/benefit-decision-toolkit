@@ -2,6 +2,7 @@ import { Route, Router } from "@solidjs/router";
 
 import ScreenerEditor from "./components/screenerEditor/ScreenerEditor";
 import AuthForm from "./components/auth/AuthForm";
+import Logout from "./components/auth/Logout";
 import { useAuth } from "./context/AuthContext";
 import AreaRedirect from "./components/shared/AreaRedirect";
 import CustomCheckDetail from "./components/homeScreen/customChecks/customCheckDetail/CustomCheckDetail";
@@ -52,6 +53,7 @@ function App() {
         />
         <Route path="/login" component={AuthForm} />
         <Route path="/signup" component={AuthForm} />
+        <Route path="/logout" component={Logout} />
         <Route path="/screeners" component={ViewLayout}>
           <Route path="/" component={ScreenersList} />
           <Route path="/:screenerId" component={ScreenerEditor} />

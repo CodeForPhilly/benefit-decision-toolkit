@@ -9,11 +9,15 @@ import Header from "../Header/Header";
 import Breadcrumbs from "./Breadcrumbs";
 import EditorNavigation from "./EditorNavigation";
 import AreaRedirect from "./AreaRedirect";
+import Logout from "../auth/Logout";
+import useUnsavedChangesGuard from "./useUnsavedChangesGuard";
+
+const logout = vi.hoisted(() => vi.fn());
 
 vi.mock("@/context/AuthContext", () => ({
   useAuth: () => ({
     user: () => ({ email: "editor@example.test", displayName: "Editor" }),
-    logout: vi.fn(),
+    logout,
   }),
 }));
 
@@ -59,6 +63,14 @@ describe("app navigation", () => {
             component={() => <AreaRedirect from="/check" to="/custom-checks" />}
           />
           <Route path="/screeners" component={() => <div>Screener list</div>} />
+          <Route path="/logout" component={Logout} />
+          <Route
+            path="/unsaved-editor"
+            component={() => {
+              useUnsavedChangesGuard(() => true);
+              return null;
+            }}
+          />
           <Route
             path="/custom-checks"
             component={() => <div>Check list</div>}
@@ -331,5 +343,45 @@ describe("app navigation", () => {
       container.querySelector(".breadcrumb-current")?.getAttribute("title"),
     ).toBe("My screener");
     expect(container.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  });
+
+  describe("signing out with unsaved changes", () => {
+    const signOut = (container: HTMLElement) => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="Account menu"]')!
+        .click();
+      Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
+        .find((button) => button.textContent === "Logout")!
+        .click();
+    };
+
+    afterEach(() => logout.mockClear());
+
+    it("stays signed in when the user cancels leaving", () => {
+      const { container, history } = mount("/unsaved-editor");
+      vi.spyOn(window, "confirm").mockReturnValue(false);
+      signOut(container);
+      expect(logout).not.toHaveBeenCalled();
+      expect(history.get()).toBe("/unsaved-editor");
+    });
+
+    it("signs out once the user confirms leaving", async () => {
+      const { container, history } = mount("/unsaved-editor");
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      signOut(container);
+      await vi.waitFor(() => {
+        expect(logout).toHaveBeenCalledOnce();
+        expect(history.get()).toBe("/login");
+      });
+    });
+
+    it("signs out from the sign-in page too", async () => {
+      const { container, history } = mount("/login");
+      signOut(container);
+      await vi.waitFor(() => {
+        expect(logout).toHaveBeenCalledOnce();
+        expect(history.get()).toBe("/login");
+      });
+    });
   });
 });

@@ -70,6 +70,7 @@ describe("CustomCheckDetail", () => {
     vi.mocked(getRelatedPublishedChecks).mockClear();
     editor.openedWith = [];
     resource.loadedIds = [];
+    vi.restoreAllMocks();
     dispose?.();
     document.body.replaceChildren();
   });
@@ -241,6 +242,24 @@ describe("CustomCheckDetail", () => {
       await loadOtherCheck();
 
       expect(editor.openedWith[1]).toBe("<other/>");
+    });
+
+    it("asks before leaving with unsaved edits, but not when switching tabs", async () => {
+      const { history, openSection } = await openDmnTab();
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      editor.onDmnModelChange!("<edited/>");
+
+      openSection("testing");
+      await vi.waitFor(() =>
+        expect(history.get()).toBe("/custom-checks/example?tab=testing"),
+      );
+      expect(confirm).not.toHaveBeenCalled();
+
+      document
+        .querySelector<HTMLAnchorElement>('a[href="/custom-checks"]')!
+        .click();
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(history.get()).toBe("/custom-checks/example?tab=testing");
     });
   });
 });

@@ -25,6 +25,7 @@ import ParametersConfiguration from "./ParametersConfiguration";
 
 import ErrorDisplayModal from "@/components/shared/ErrorModal";
 import { NavbarProps } from "@/components/shared/BdtNavbar";
+import useUnsavedChangesGuard from "@/components/shared/useUnsavedChangesGuard";
 
 const screenModes = [
   "paramConfig",
@@ -90,6 +91,7 @@ const CheckEditor = (props: { checkId: string }) => {
   // editor has no edits to lose.
   const hasUnsavedDmnChanges = (): boolean =>
     currentDmnModel() !== "" && hasDmnModelChanged();
+  useUnsavedChangesGuard(hasUnsavedDmnChanges);
 
   const validateDmnModel = async (dmnString: string) => {
     const errors: string[] = await actions.validateDmnModel(dmnString);
