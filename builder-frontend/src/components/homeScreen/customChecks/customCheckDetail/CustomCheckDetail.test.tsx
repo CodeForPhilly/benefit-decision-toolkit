@@ -94,13 +94,15 @@ describe("CustomCheckDetail", () => {
     );
     const currentCrumb = () =>
       container.querySelector(".breadcrumb-current")?.textContent;
-    const openSection = (key: string) =>
-      container
-        .querySelector<HTMLElement>(`[data-testid="editor-section-${key}"]`)!
-        .click();
+    const section = (key: string) =>
+      container.querySelector<HTMLElement>(
+        `[data-testid="editor-section-${key}"]`,
+      )!;
+    const openSection = (key: string) => section(key).click();
     return {
       container,
       currentCrumb,
+      section,
       openSection,
       history,
       setCheck,
@@ -127,24 +129,18 @@ describe("CustomCheckDetail", () => {
   });
 
   it("opens the Publish section from the rename review link", () => {
-    const { container } = mount("/custom-checks/example?tab=publish");
-    expect(
-      container
-        .querySelector('[data-testid="editor-section-publish"]')
-        ?.getAttribute("aria-current"),
-    ).toBe("true");
+    const { section } = mount("/custom-checks/example?tab=publish");
+    expect(section("publish").getAttribute("aria-current")).toBe("true");
   });
 
   it("keeps the open section in the URL", async () => {
-    const { container, history, openSection, setCheck, setLoading } = mount(
+    const { section, history, openSection, setCheck, setLoading } = mount(
       "/custom-checks/example?tab=publish",
     );
     setCheck({ id: "example", name: "Income limit" });
     setLoading(false);
     const isCurrent = (key: string) =>
-      container
-        .querySelector(`[data-testid="editor-section-${key}"]`)
-        ?.getAttribute("aria-current") === "true";
+      section(key).getAttribute("aria-current") === "true";
 
     openSection("testing");
     await vi.waitFor(() =>

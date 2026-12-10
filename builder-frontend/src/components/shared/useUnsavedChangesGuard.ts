@@ -16,8 +16,9 @@ export default function useUnsavedChangesGuard(isDirty: Accessor<boolean>) {
   const onBeforeUnload = (e: BeforeUnloadEvent) => {
     if (!isDirty()) return;
     e.preventDefault();
-    // Older browsers show the prompt only when returnValue is set.
-    e.returnValue = "";
+    // Older browsers show the prompt only when returnValue is a non-empty
+    // string. They show their own text, not this one.
+    e.returnValue = "unsaved";
   };
   window.addEventListener("beforeunload", onBeforeUnload);
   onCleanup(() => window.removeEventListener("beforeunload", onBeforeUnload));
