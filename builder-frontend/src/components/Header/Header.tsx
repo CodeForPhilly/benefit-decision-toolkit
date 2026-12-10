@@ -63,8 +63,14 @@ export default function Header() {
   const auth = useAuth();
   const userEmail = auth.user().email;
   const displayName = auth.user().displayName;
+  const { logout } = auth;
 
   const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate("/login", { replace: true });
+  };
 
   return (
     <header class="app-header">
@@ -86,7 +92,7 @@ export default function Header() {
             <HeaderMenu
               userEmail={userEmail}
               displayName={displayName}
-              logout={() => navigate("/logout")}
+              logout={handleLogout}
             />
           </HamburgerMenu.Panel>
         </HamburgerMenu>
