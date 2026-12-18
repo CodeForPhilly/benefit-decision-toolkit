@@ -41,6 +41,11 @@ const isScreenMode = (tab: unknown): tab is CheckDetailScreenMode =>
 // The router reuses the route component when only :checkId changes. Build a
 // fresh editor per check so no state, such as unsaved DMN edits or a late
 // editor update, carries from one check into another.
+
+// Edits kept across tab switches: a consequence of reopening the DMN
+// editor from the working copy (see dmnModelToLoad). That copy must never
+// reach another check, and rebuilding per check guarantees it. Read
+// params.checkId rather than destructuring it, which would read it only once.
 const CustomCheckDetail = () => {
   const params = useParams();
   return (
@@ -50,11 +55,15 @@ const CustomCheckDetail = () => {
   );
 };
 
+// Split out so the keyed Show above can rebuild it: a component's setup runs
+// only once, so starting over per check needs a separate child. Everything
+// that must reset per check, including the working copy, lives here.
 const CheckEditor = (props: { checkId: string }) => {
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // The DMN editor's working copy. It outlives the editor so unsaved edits
-  // survive tab switches.
+  // The DMN editor's working copy. The editor reopens from it (see
+  // dmnModelToLoad), so it is the only copy of unsaved edits. Keep it here,
+  // above the tabs, where it outlives each tab switch but not the check.
   const [currentDmnModel, setCurrentDmnModel] = createSignal<string>("");
   // The URL holds the open tab so reloads, links, and history keep it.
   const screenMode = (): CheckDetailScreenMode =>
@@ -69,6 +78,8 @@ const CheckEditor = (props: { checkId: string }) => {
   const [showingErrorModal, setShowingErrorModal] =
     createSignal<boolean>(false);
 
+  // The id is a prop because CheckEditor was split out for the per-check
+  // rebuild. It never changes during this editor's life.
   const { eligibilityCheck, actions, actionInProgress, initialLoadStatus } =
     customCheckDetailResource(() => props.checkId);
 
@@ -91,6 +102,9 @@ const CheckEditor = (props: { checkId: string }) => {
   // editor has no edits to lose.
   const hasUnsavedDmnChanges = (): boolean =>
     currentDmnModel() !== "" && hasDmnModelChanged();
+  // Warning before leaving: connects the shared guard to the
+  // unsaved-edits check above. Passing the function lets the guard ask at the
+  // moment the user leaves. Each per-check rebuild gets its own guard.
   useUnsavedChangesGuard(hasUnsavedDmnChanges);
 
   const validateDmnModel = async (dmnString: string) => {
@@ -185,6 +199,12 @@ const CheckEditor = (props: { checkId: string }) => {
                   Save Changes
                 </div>
               </div>
+              {/* Edits kept across tab switches:
+                  Switching tabs destroys this editor, and reopening it with
+                  the saved model overwrote the working copy. Reopen from the
+                  working copy, and from the saved model only the first time.
+                  Because of this, the working copy must stay with one check:
+                  see the keyed Show in CustomCheckDetail. */}
               <KogitoDmnEditorView
                 dmnModelToLoad={() =>
                   currentDmnModel() || eligibilityCheck().dmnModel
