@@ -489,6 +489,10 @@ public class ModelRegistry {
         return scan;
     }
 
+    static String toResourcePath(String relativePath) {
+        return relativePath.replace('\\', '/');
+    }
+
     /**
      * Scan a filesystem directory for DMN files.
      */
@@ -498,7 +502,7 @@ public class ModelRegistry {
             paths.filter(path -> path.toString().endsWith(".dmn"))
                  .forEach(path -> {
                      // Use '/' on every OS: paths become API routes and are matched against "benefits/"
-                     String relativePath = rootPath.relativize(path).toString().replace('\\', '/');
+                     String relativePath = toResourcePath(rootPath.relativize(path).toString());
                      try (InputStream is = Files.newInputStream(path)) {
                          readDMN(relativePath, is, scan);
                      } catch (Exception e) {
@@ -760,7 +764,7 @@ public class ModelRegistry {
                          Element root = doc.getDocumentElement();
                          if (root != null && root.hasAttribute("namespace")) {
                              String namespace = root.getAttribute("namespace");
-                             String relativePath = rootPath.relativize(path).toString();
+                             String relativePath = toResourcePath(rootPath.relativize(path).toString());
                              relativePath = relativePath.substring(0, relativePath.length() - 4); // remove .dmn
                              namespaceToPath.put(namespace, relativePath);
                              log.debug("Mapped DMN namespace: {} -> {}", namespace, relativePath);
