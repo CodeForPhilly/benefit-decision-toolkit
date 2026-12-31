@@ -2,6 +2,7 @@ import { Route, Router } from "@solidjs/router";
 
 import ScreenerEditor from "./components/screenerEditor/ScreenerEditor";
 import AuthForm from "./components/auth/AuthForm";
+import Logout from "./components/auth/Logout";
 import { useAuth } from "./context/AuthContext";
 import AreaRedirect from "./components/shared/AreaRedirect";
 import CustomCheckDetail from "./components/homeScreen/customChecks/customCheckDetail/CustomCheckDetail";
@@ -37,6 +38,9 @@ function App() {
   return (
     <Router>
       <Route path="/component-test" component={ComponentLibrary} />
+      {/* Outside MainLayout, which would show a signed-out visitor the sign-in
+          form here and then sign them out again as soon as they signed in. */}
+      <Route path="/logout" component={Logout} />
       <Route path="/" component={MainLayout}>
         <Route
           path="/"

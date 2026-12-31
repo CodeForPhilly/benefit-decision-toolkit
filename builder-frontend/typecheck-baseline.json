@@ -1,6 +1,6 @@
 {
   "src/App.tsx": 3,
-  "src/components/Header/Header.tsx": 4,
+  "src/components/Header/Header.tsx": 3,
   "src/components/auth/AuthForm.test.tsx": 2,
   "src/components/homeScreen/ScreenersList.tsx": 4,
   "src/components/homeScreen/customChecks/customCheckDetail/ParametersConfiguration.tsx": 7,

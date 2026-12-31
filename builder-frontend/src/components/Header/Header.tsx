@@ -63,14 +63,12 @@ export default function Header() {
   const auth = useAuth();
   const userEmail = auth.user().email;
   const displayName = auth.user().displayName;
-  const { logout } = auth;
 
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
-    navigate("/login", { replace: true });
-  };
+  // The /logout page does the signing out, so an unsaved-changes guard can
+  // cancel this navigation and keep the user signed in.
+  const handleLogout = () => navigate("/logout", { replace: true });
 
   return (
     <header class="app-header">
