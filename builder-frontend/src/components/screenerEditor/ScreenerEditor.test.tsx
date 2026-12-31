@@ -48,6 +48,8 @@ vi.mock("./FormEditorView", () => ({
   default: (props: {
     formSchema: () => unknown;
     setFormSchema: (schema: unknown) => void;
+    isUnsaved: () => boolean;
+    setIsUnsaved: (isUnsaved: boolean) => void;
     benefits: () => { id: string; name: string }[];
   }) => (
     <div>
@@ -60,10 +62,17 @@ vi.mock("./FormEditorView", () => ({
       </div>
       <button
         type="button"
-        onClick={() => props.setFormSchema({ edited: true })}
+        onClick={() => {
+          props.setFormSchema({ edited: true });
+          props.setIsUnsaved(true);
+        }}
       >
         Edit form
       </button>
+      <button type="button" onClick={() => props.setIsUnsaved(false)}>
+        Save form
+      </button>
+      <div data-testid="unsaved">{String(props.isUnsaved())}</div>
     </div>
   ),
 }));
@@ -82,6 +91,7 @@ describe("ScreenerEditor", () => {
   afterEach(() => {
     dispose?.();
     document.body.replaceChildren();
+    vi.restoreAllMocks();
   });
 
   let history: ReturnType<typeof createMemoryHistory>;
@@ -277,6 +287,97 @@ describe("ScreenerEditor", () => {
     );
     button(container, "Form Editor").click();
     await vi.waitFor(() => expect(formSchema()).toBe('{"edited":true}'));
+  });
+
+  describe("with unsaved form edits", () => {
+    async function editForm() {
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      const container = mount("/screeners/example?tab=formEditor");
+      await vi.waitFor(() =>
+        expect(button(container, "Edit form")).toBeDefined(),
+      );
+      button(container, "Edit form").click();
+      return { confirm, container };
+    }
+    const leave = (container: HTMLElement) =>
+      container
+        .querySelector<HTMLAnchorElement>('a[href="/screeners"]')!
+        .click();
+    const refreshIsBlocked = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const unsaved = (container: HTMLElement) =>
+      container.querySelector('[data-testid="unsaved"]')?.textContent;
+
+    it("asks before leaving or refreshing", async () => {
+      const { confirm, container } = await editForm();
+      expect(refreshIsBlocked()).toBe(true);
+
+      leave(container);
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(history.get()).toBe("/screeners/example?tab=formEditor");
+
+      confirm.mockReturnValue(true);
+      leave(container);
+      await vi.waitFor(() =>
+        expect(container.textContent).toContain("Screeners list"),
+      );
+      expect(refreshIsBlocked()).toBe(false);
+    });
+
+    it("does not ask when switching tabs, but still does from another tab", async () => {
+      const { confirm, container } = await editForm();
+      button(container, "Preview").click();
+      await vi.waitFor(() =>
+        expect(history.get()).toBe("/screeners/example?tab=preview"),
+      );
+      expect(confirm).not.toHaveBeenCalled();
+
+      expect(refreshIsBlocked()).toBe(true);
+      leave(container);
+      expect(confirm).toHaveBeenCalledOnce();
+
+      button(container, "Form Editor").click();
+      await vi.waitFor(() => expect(unsaved(container)).toBe("true"));
+    });
+
+    it("does not ask once the form is saved", async () => {
+      const { confirm, container } = await editForm();
+      button(container, "Save form").click();
+      expect(refreshIsBlocked()).toBe(false);
+      leave(container);
+      await vi.waitFor(() =>
+        expect(container.textContent).toContain("Screeners list"),
+      );
+      expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it("does not carry the unsaved flag over to another screener", async () => {
+      const { container } = await editForm();
+      vi.mocked(fetchScreener).mockResolvedValueOnce({
+        screenerName: "Other screener",
+        formSchema: {},
+      });
+      // The memory history skips the prompt, as if the user had accepted it.
+      history.set({ value: "/screeners/other?tab=formEditor" });
+      await vi.waitFor(() =>
+        expect(currentCrumb(container)).toBe("Other screener"),
+      );
+      expect(unsaved(container)).toBe("false");
+      expect(refreshIsBlocked()).toBe(false);
+    });
+
+    it("does not ask when another screener fails to load", async () => {
+      const { container } = await editForm();
+      vi.mocked(fetchScreener).mockRejectedValueOnce(new Error("Fetch failed"));
+      history.set({ value: "/screeners/other?tab=formEditor" });
+      await vi.waitFor(() =>
+        expect(currentCrumb(container)).toBe("Screener unavailable"),
+      );
+      expect(refreshIsBlocked()).toBe(false);
+    });
   });
 
   it("gives the form editor the benefits changed in Manage Benefits", async () => {

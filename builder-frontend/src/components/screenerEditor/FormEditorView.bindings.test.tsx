@@ -4,6 +4,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createFormEditorState } from "@/testing/formEditorState";
 import { extractFormPaths } from "@/utils/formSchemaUtils";
 
 const editor = vi.hoisted(() => ({ instance: undefined as any }));
@@ -45,7 +46,9 @@ import FormEditorView from "./FormEditorView";
 import { fetchScreenerBenefit } from "@/api/benefit";
 
 let dispose: (() => void) | undefined;
+let editState: ReturnType<typeof createFormEditorState>;
 beforeEach(() => {
+  editState = createFormEditorState();
   editor.instance = undefined;
   vi.stubGlobal(
     "IntersectionObserver",
@@ -91,7 +94,13 @@ it("imports drafted result components without treating them as answer bindings",
   const [schema, setSchema] = createSignal<any>();
   const host = document.body.appendChild(document.createElement("div"));
   dispose = render(
-    () => <FormEditorView formSchema={schema} setFormSchema={setSchema} />,
+    () => (
+      <FormEditorView
+        formSchema={schema}
+        setFormSchema={setSchema}
+        {...editState}
+      />
+    ),
     host,
   );
   await vi.waitFor(() => expect(editor.instance).toBeDefined());
@@ -141,6 +150,7 @@ it("preserves saved component content after a failed source load and retry", asy
       <FormEditorView
         formSchema={schema}
         setFormSchema={setSchema}
+        {...editState}
         benefits={() => [benefit]}
       />
     ),
@@ -213,7 +223,13 @@ it("keeps every required binding after the actual editor finishes importing and 
   const [schema, setSchema] = createSignal<any>();
   const container = document.body.appendChild(document.createElement("div"));
   dispose = render(
-    () => <FormEditorView formSchema={schema} setFormSchema={setSchema} />,
+    () => (
+      <FormEditorView
+        formSchema={schema}
+        setFormSchema={setSchema}
+        {...editState}
+      />
+    ),
     container,
   );
   const draftButton = () =>
@@ -247,7 +263,13 @@ it("defaults the key of a newly added field to its ID, only for fields that stor
   const [schema, setSchema] = createSignal<any>();
   const container = document.body.appendChild(document.createElement("div"));
   dispose = render(
-    () => <FormEditorView formSchema={schema} setFormSchema={setSchema} />,
+    () => (
+      <FormEditorView
+        formSchema={schema}
+        setFormSchema={setSchema}
+        {...editState}
+      />
+    ),
     container,
   );
   await vi.waitFor(() => expect(editor.instance).toBeDefined());
@@ -275,7 +297,13 @@ it("can explicitly save the initialized form before any fields are edited", asyn
   const [schema, setSchema] = createSignal<any>();
   const container = document.body.appendChild(document.createElement("div"));
   dispose = render(
-    () => <FormEditorView formSchema={schema} setFormSchema={setSchema} />,
+    () => (
+      <FormEditorView
+        formSchema={schema}
+        setFormSchema={setSchema}
+        {...editState}
+      />
+    ),
     container,
   );
   await vi.waitFor(() =>
@@ -312,6 +340,7 @@ it("provides reactive editor samples keyed to the screener's benefits", async ()
       <FormEditorView
         formSchema={schema}
         setFormSchema={setSchema}
+        {...editState}
         benefits={benefits}
       />
     ),
@@ -331,6 +360,37 @@ it("provides reactive editor samples keyed to the screener's benefits", async ()
   expect(editor.instance.saveSchema()).toEqual(saved);
 });
 
+it("marks the form unsaved when it is edited, not when it is opened", async () => {
+  vi.mocked(fetchFormPaths).mockResolvedValue({ paths: [] });
+  const [schema, setSchema] = createSignal<any>({
+    id: "form",
+    type: "default",
+    schemaVersion: 18,
+    components: [{ id: "name", type: "textfield", key: "name" }],
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  dispose = render(
+    () => (
+      <FormEditorView
+        formSchema={schema}
+        setFormSchema={setSchema}
+        {...editState}
+      />
+    ),
+    container,
+  );
+  const registry = () => editor.instance?.get("formFieldRegistry");
+  await vi.waitFor(() => expect(registry()?.get("name")).toBeDefined());
+  await act(async () => {});
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(editState.isUnsaved()).toBe(false);
+
+  editor.instance
+    .get("modeling")
+    .editFormField(registry().get("name"), "label", "Your name");
+  expect(editState.isUnsaved()).toBe(true);
+});
+
 it("copies next steps only on insertion, keeps them out of answers, and preserves imports and undo/redo", async () => {
   vi.mocked(fetchFormPaths).mockResolvedValue({ paths: [] });
   const source = {
@@ -348,6 +408,7 @@ it("copies next steps only on insertion, keeps them out of answers, and preserve
       <FormEditorView
         formSchema={schema}
         setFormSchema={setSchema}
+        {...editState}
         benefits={() => [source]}
       />
     ),
@@ -411,6 +472,7 @@ it("opens the editor before benefit content loads and fills components added mea
       <FormEditorView
         formSchema={schema}
         setFormSchema={setSchema}
+        {...editState}
         benefits={() => [source]}
       />
     ),
@@ -469,6 +531,7 @@ it("fetches only newly added benefits' content", async () => {
       <FormEditorView
         formSchema={schema}
         setFormSchema={setSchema}
+        {...editState}
         benefits={benefits}
       />
     ),
@@ -507,6 +570,7 @@ async function insertBeforeSourcesLoad() {
       <FormEditorView
         formSchema={schema}
         setFormSchema={setSchema}
+        {...editState}
         benefits={() => [source]}
       />
     ),
