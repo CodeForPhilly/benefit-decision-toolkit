@@ -10,6 +10,7 @@ import Publish from "./Publish";
 
 import { fetchScreener } from "@/api/screener";
 import { NavbarProps } from "@/components/shared/BdtNavbar";
+import useUnsavedChangesGuard from "@/components/shared/useUnsavedChangesGuard";
 import { Title } from "@solidjs/meta";
 import type { BenefitDetail } from "@/types";
 
@@ -46,6 +47,12 @@ function ScreenerEditor() {
     string | null
   >(null);
   const [formSchema, setFormSchema] = createSignal();
+  // Kept here with the schema so unsaved edits are still known on other tabs.
+  const [isUnsaved, setIsUnsaved] = createSignal(false);
+  // Counts form edits, so a save that finishes after a tab switch can tell
+  // whether there are newer ones. form-js edits its schema object in place, so
+  // comparing schemas can't. Never reset it, or an old save could match again.
+  const [schemaRevision, setSchemaRevision] = createSignal(0);
   const [forceUpdate, setForceUpdate] = createSignal(0);
 
   // The last screener loaded for this route. Keeping it lets the editor stay
@@ -58,10 +65,17 @@ function ScreenerEditor() {
     const screenerData = await fetchScreener(keys[0]);
     // Only take the form from the server on first load so that refetches
     // don't discard unsaved form edits.
-    if (loaded()?.id !== keys[0]) setFormSchema(screenerData.formSchema);
+    if (loaded()?.id !== keys[0]) {
+      setFormSchema(screenerData.formSchema);
+      setIsUnsaved(false);
+    }
     setLoaded({ id: keys[0], screener: screenerData });
     return screenerData;
   };
+
+  // While another screener loads, or if it fails to, the flag still describes
+  // the previous one, so ask only when this route's screener is open.
+  useUnsavedChangesGuard(() => isUnsaved() && !!loadedScreener());
 
   const [screener] = createResource(
     // Using resrouce to more easily track states during refetch
@@ -129,6 +143,10 @@ function ScreenerEditor() {
             <FormEditorView
               formSchema={formSchema}
               setFormSchema={setFormSchema}
+              isUnsaved={isUnsaved}
+              setIsUnsaved={setIsUnsaved}
+              schemaRevision={schemaRevision}
+              setSchemaRevision={setSchemaRevision}
               benefits={() => loadedScreener()?.benefits ?? []}
             />
           )}

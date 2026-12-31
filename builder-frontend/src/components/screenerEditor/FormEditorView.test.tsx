@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
-import { createSignal } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createFormEditorState } from "@/testing/formEditorState";
 
 const editor = vi.hoisted(() => ({
   importSchema: vi.fn(async () => {}),
@@ -11,9 +13,8 @@ const editor = vi.hoisted(() => ({
   handlers: {} as Record<string, (event: any) => void>,
   screeningResults: { showEditorSamples: vi.fn() },
 }));
-vi.mock("@solidjs/router", () => ({
-  useParams: () => ({ screenerId: "screener-1" }),
-}));
+const params = vi.hoisted(() => ({ screenerId: "screener-1" }));
+vi.mock("@solidjs/router", () => ({ useParams: () => params }));
 vi.mock("@bpmn-io/form-js-editor", () => ({
   FormEditor: class {
     importSchema = editor.importSchema;
@@ -66,6 +67,7 @@ describe("AI form drafting", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    params.screenerId = "screener-1";
     vi.mocked(fetchFormPaths).mockResolvedValue({
       paths: [{ path: "custom.resident", type: "boolean" }],
     });
@@ -79,9 +81,19 @@ describe("AI form drafting", () => {
 
   async function mount(initial?: any) {
     const [schema, setSchema] = createSignal(initial);
+    const [isOpen, setIsOpen] = createSignal(true);
+    const editState = createFormEditorState();
     const container = document.body.appendChild(document.createElement("div"));
     dispose = render(
-      () => <FormEditorView formSchema={schema} setFormSchema={setSchema} />,
+      () => (
+        <Show when={isOpen()}>
+          <FormEditorView
+            formSchema={schema}
+            setFormSchema={setSchema}
+            {...editState}
+          />
+        </Show>
+      ),
       container,
     );
     await vi.waitFor(() => expect(fetchFormPaths).toHaveBeenCalled());
@@ -89,7 +101,13 @@ describe("AI form drafting", () => {
       Array.from(container.querySelectorAll("button")).find((button) =>
         /Draft/.test(button.textContent ?? ""),
       );
-    return { container, schema, button };
+    const save = () =>
+      container.querySelector<HTMLButtonElement>(
+        '[data-testid="form-editor-save-button"]',
+      )!;
+    // ScreenerEditor unmounts the view on another tab but keeps its state.
+    const { isUnsaved } = editState;
+    return { container, schema, button, save, isUnsaved, setIsOpen };
   }
 
   it("imports a draft for review, prevents duplicate requests, and saves only on Save", async () => {
@@ -183,6 +201,70 @@ describe("AI form drafting", () => {
     finishSave();
     await vi.waitFor(() => expect(saveButton().disabled).toBe(false));
     expect(saveButton().className).toContain("btn-yellow");
+  });
+
+  describe("a save that finishes after switching tabs", () => {
+    async function saveAndSwitchTab() {
+      let finishSave!: () => void;
+      let failSave!: (error: Error) => void;
+      vi.mocked(saveFormSchema).mockReturnValueOnce(
+        new Promise<void>((resolve, reject) => {
+          finishSave = resolve;
+          failSave = reject;
+        }),
+      );
+      const mounted = await mount(draft);
+      editor.handlers.changed({ schema: draft });
+      mounted.save().click();
+      mounted.setIsOpen(false);
+      expect(mounted.isUnsaved()).toBe(true);
+      return { ...mounted, finishSave, failSave };
+    }
+    const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+    it("marks the form saved", async () => {
+      const { finishSave, isUnsaved, setIsOpen, save } =
+        await saveAndSwitchTab();
+      finishSave();
+      await vi.waitFor(() => expect(isUnsaved()).toBe(false));
+      setIsOpen(true);
+      expect(save().className).toContain("btn-blue");
+    });
+
+    it("keeps newer edits unsaved", async () => {
+      const { finishSave, isUnsaved, setIsOpen, save } =
+        await saveAndSwitchTab();
+      setIsOpen(true);
+      // form-js edits its schema in place, so this is the same object.
+      editor.handlers.changed({ schema: draft });
+      finishSave();
+      await settle();
+      expect(isUnsaved()).toBe(true);
+      expect(save().className).toContain("btn-yellow");
+    });
+
+    it("keeps the form unsaved when the save fails", async () => {
+      const { failSave, isUnsaved } = await saveAndSwitchTab();
+      failSave(new Error("Storage failed"));
+      await settle();
+      expect(isUnsaved()).toBe(true);
+    });
+  });
+
+  it("does not mark another screener unsaved when a save fails late", async () => {
+    let failSave!: (error: Error) => void;
+    vi.mocked(saveFormSchema).mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        failSave = reject;
+      }),
+    );
+    const { save, isUnsaved, setIsOpen } = await mount(draft);
+    save().click();
+    setIsOpen(false);
+    params.screenerId = "screener-2";
+    failSave(new Error("Storage failed"));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(isUnsaved()).toBe(false);
   });
 
   it("does not offer drafting on an existing form", async () => {

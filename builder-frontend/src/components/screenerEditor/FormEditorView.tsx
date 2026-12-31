@@ -9,6 +9,7 @@ import {
   Show,
   Switch,
   Accessor,
+  Setter,
 } from "solid-js";
 import { useParams } from "@solidjs/router";
 
@@ -40,10 +41,27 @@ import { copyBenefitContent } from "./formJsExtensions/nextSteps/content";
 
 import "@bpmn-io/form-js/dist/assets/form-js.css";
 import "@bpmn-io/form-js-editor/dist/assets/form-js-editor.css";
-import { Benefit, FormPath } from "@/types";
+import type { Benefit, BenefitDetail, FormPath } from "@/types";
 
-function FormEditorView({ formSchema, setFormSchema, benefits = () => [] }) {
-  const [isUnsaved, setIsUnsaved] = createSignal(false);
+// The unsaved flag and schema revision live in ScreenerEditor, like the schema,
+// because this view is unmounted on every tab switch.
+function FormEditorView({
+  formSchema,
+  setFormSchema,
+  isUnsaved,
+  setIsUnsaved,
+  schemaRevision,
+  setSchemaRevision,
+  benefits = () => [],
+}: {
+  formSchema: Accessor<any>;
+  setFormSchema: (schema: any) => void;
+  isUnsaved: Accessor<boolean>;
+  setIsUnsaved: Setter<boolean>;
+  schemaRevision: Accessor<number>;
+  setSchemaRevision: Setter<number>;
+  benefits?: Accessor<BenefitDetail[]>;
+}) {
   const [isSaving, setIsSaving] = createSignal(false);
   const [saveError, setSaveError] = createSignal("");
   const [isDrafting, setIsDrafting] = createSignal(false);
@@ -53,7 +71,6 @@ function FormEditorView({ formSchema, setFormSchema, benefits = () => [] }) {
   const params = useParams();
   const [editorReady, setEditorReady] = createSignal(false);
   const [contentField, setContentField] = createSignal<any>();
-  const [schemaRevision, setSchemaRevision] = createSignal(0);
   // Benefit content is loaded in the background and only used to copy into a new
   // Next steps component or reset one, so it never holds up the editor. Each benefit
   // is fetched once; a failed fetch is retried on the next load.
@@ -302,8 +319,9 @@ function FormEditorView({ formSchema, setFormSchema, benefits = () => [] }) {
       if (schemaRevision() === revision) setIsUnsaved(false);
     } catch (error) {
       // Keep the form marked as unsaved so a failed request is not presented
-      // to the user as a successful save.
-      setIsUnsaved(true);
+      // to the user as a successful save. Another screener may have opened
+      // meanwhile, and its form didn't fail to save.
+      if (params.screenerId === screenerId) setIsUnsaved(true);
       setSaveError(
         "Could not save the form. Your changes are still here. Please try again.",
       );
